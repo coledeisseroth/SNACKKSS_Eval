@@ -1,0 +1,20 @@
+cd archs4
+bash BUILD.sh
+cd ../ConnectivityMap
+bash BUILD.sh
+cd ../dgidb
+bash BUILD.sh
+cd ../diopt
+bash BUILD.sh
+cd ../entrez
+bash BUILD.sh
+cd ../PARMESAN
+bash BUILD.sh
+cd ../pubchem
+bash BUILD.sh
+cd ../pubtator3
+bash BUILD.sh
+cd ../reactome
+bash BUILD.sh
+cd ..
+

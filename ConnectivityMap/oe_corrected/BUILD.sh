@@ -1,0 +1,78 @@
+#OE corrected: remove any DEGs where KO/KD and OE caused the same-direction change (increase or decrease), and average the magnitude between the two
+#Get the consensus signatures for each perturbagen
+mkdir oe_average_z oe_nested_z
+for gene in $(ls ../oe_sample_zscores | cut -d. -f1 | sort -u | comm -12 - <(cat ../landmark_genes.txt | sort -u)); do
+while [ $(jobs | grep 'Running\|Done' | wc -l) -gt 30 ]; do jobs; sleep 1; done
+(
+zcat ../oe_sample_zscores/$gene.txt.gz | cut -f2- | sort -k1,1 | awk 'BEGIN {FS = "\t"; cur = ""; t = 0; n = 0} {if(cur != "" && cur != $1){print cur "\t" t / n; t = 0; n = 0} cur = $1; t += $2; n++} END {print cur "\t" t/n}' > oe_average_z/$gene.txt
+zcat ../oe_sample_zscores/$gene.txt.gz | cut -f2- | sort -k1,1 | join -t$'\t' - <(cat oe_average_z/$gene.txt | sort -k1,1) | awk '{print $1 "\t" ($2 - $3) ^ 2}' | awk 'BEGIN {FS = "\t"; cur = ""; t = 0; n = 0} {if(cur != "" && cur != $1){print cur "\t" sqrt(t / n); t = 0; n = 0} cur = $1; t += $2; n++} END {print cur "\t" sqrt(t/n)}' | join -t$'\t' - <(cat oe_average_z/$gene.txt | sort -k1,1) | awk 'BEGIN {FS = "\t"} $2 != 0 {print $1 "\t" ($3 / $2)}' > oe_nested_z/$gene.txt
+rm oe_average_z/$gene.txt
+) &
+done
+while [ $(jobs | grep 'Running\|Done' | wc -l) -gt 0 ]; do jobs; sleep 1; done
+rm -r oe_average_z
+mkdir oe_nested_z_bytarget
+for target in $(cat ../sample_oe.txt | cut -f2 | sort -u | sed 's/ /#/g' | sort -u); do
+while [ $(jobs | grep 'Running\|Done' | wc -l) -gt 30 ]; do jobs; sleep 1; done
+for gene in $(ls oe_nested_z | cut -d. -f1); do cat oe_nested_z/$gene.txt | awk 'BEGIN {FS = "\t"} {x = "'$target'"; gsub("#", " ", x)} $1 == x {print "'$gene'\t" $2}'; done > oe_nested_z_bytarget/$target.txt &
+done
+while [ $(jobs | grep 'Running\|Done' | wc -l) -gt 0 ]; do jobs; sleep 1; done
+rm -r oe_nested_z
+rm $(wc -l oe_nested_z_bytarget/* | awk '$1 == 0 {print $2}')
+
+#Limit the DEGs
+mkdir kokd_nested_z_bytarget
+for file in $(ls ../default/kokd_nested_z_bytarget/ | sort -u | comm -12 - <(ls oe_nested_z_bytarget/ | sort -u)); do cat ../default/kokd_nested_z_bytarget/$file | sort -k1,1 | join -t$'\t' - <(cat oe_nested_z_bytarget/$file | sort -k1,1) | awk '$2 * $3 < 0 {print $1 "\t" ($2 - $3) / 2}' > kokd_nested_z_bytarget/$file
+done
+
+#For testing purposes, we only look for modifier genes if there are ground-truth relations involving them
+mkdir modkokd_nested_z_bytarget
+for gene in $(cat ../id_mapping/shrna_entrez_1to1.txt ../id_mapping/xpr_entrez_1to1.txt | sort -u | sort -k1,1 | join -t$'\t' - <(cat ../../corpora/reactome/reactome_entrez.txt | cut -f1 | sort -u) | cut -f2 | sort -u); do
+cp kokd_nested_z_bytarget/$gene.txt modkokd_nested_z_bytarget/
+done
+
+#Match signatures
+mkdir f1_matches
+mkdir f1_matches/drug
+bash ../../src/match_signatures.sh ../default/compound_nested_z_bytarget kokd_nested_z_bytarget f1_matches/drug
+mkdir f1_matches/gene
+bash ../../src/match_signatures.sh modkokd_nested_z_bytarget kokd_nested_z_bytarget f1_matches/gene
+
+#Predict indirect relations
+mkdir predictions
+mkdir predictions/drug
+bash ../../src/indirect_predictions.sh f1_matches/drug ../id_mapping/dgidb_names.txt ../../corpora/archs4/human_correlation_table.txt predictions/drug
+mkdir predictions/gene
+bash ../../src/indirect_predictions.sh f1_matches/gene ../id_mapping/reactome_names.txt ../../corpora/archs4/human_correlation_table.txt predictions/gene
+
+#Map the gene/drug names to IDs
+for stage in f1_matches predictions; do
+mkdir id_$stage
+mkdir id_$stage/drug
+for thresh in $(ls $stage/drug); do
+cat $stage/drug/$thresh | sort -k2,2 | join -t$'\t' -1 2 -2 2 <(cat ../id_mapping/shrna_entrez_1to1.txt ../id_mapping/xpr_entrez_1to1.txt | sort -u | sort -k2,2) - | cut -f2- | sort -k2,2 | join -t$'\t' -1 1 -2 2 <(cat ../id_mapping/compound_pcid_1to1.txt | sort -k1,1) - | cut -f2- | sort -u > id_$stage/drug/$thresh
+done
+mkdir id_$stage/gene
+for thresh in $(ls $stage/gene); do
+cat $stage/gene/$thresh | sort -k2,2 | join -t$'\t' -1 2 -2 2 <(cat ../id_mapping/shrna_entrez_1to1.txt ../id_mapping/xpr_entrez_1to1.txt | sort -u | sort -k2,2) - | cut -f2- | sort -k2,2 | join -t$'\t' -1 2 -2 2 <(cat ../id_mapping/shrna_entrez_1to1.txt ../id_mapping/xpr_entrez_1to1.txt | sort -u | sort -k2,2) - | cut -f2- | sort -u > id_$stage/gene/$thresh
+done
+done
+
+#LOO cross-validation
+for stage in f1_matches predictions; do
+mkdir loo_$stage
+mkdir loo_$stage/drug
+bash ../../src/loo.sh id_$stage/drug ../../corpora/dgidb/mod_to_entrez.txt '<' '-' > loo_$stage/drug/pos.txt &
+bash ../../src/loo.sh id_$stage/drug ../../corpora/dgidb/mod_to_entrez.txt '>' '-' > loo_$stage/drug/neg.txt &
+mkdir loo_$stage/gene
+bash ../../src/loo.sh id_$stage/gene ../../corpora/reactome/reactome_entrez.txt '>' '+' > loo_$stage/gene/pos.txt &
+bash ../../src/loo.sh id_$stage/gene ../../corpora/reactome/reactome_entrez.txt '<' '+' > loo_$stage/gene/neg.txt &
+done
+while [ $(jobs | grep Running | wc -l) -gt 0 ]; do jobs; sleep 1; done
+
+#Accuracy estimation for overshadowing tests
+mkdir loo_prediction_accuracy_estimates
+bash ../../src/loo_accuracy_estimates.sh loo_predictions/drug/pos.txt loo_predictions/drug/neg.txt id_predictions/drug ../../corpora/dgidb/mod_to_entrez.txt '<' '-' > loo_prediction_accuracy_estimates/drug.txt
+bash ../../src/loo_accuracy_estimates.sh loo_predictions/gene/pos.txt loo_predictions/gene/neg.txt id_predictions/gene ../../corpora/reactome/reactome_entrez.txt '>' '+' > loo_prediction_accuracy_estimates/gene.txt
+
+
