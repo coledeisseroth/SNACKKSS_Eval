@@ -60,7 +60,7 @@ python3 ../src/resolve_synonyms.py <(cat id_mapping/compound_pcid_options.txt | 
 #If multiple compound names map to the same PCID, use the one that is named the most often, and ignore the rest.
 cat sample_compound.txt | cut -f2 | grep -v ' ' | sort | uniq -c | awk '{print $2 "\t" $1}' | sort -k1,1 | join -t$'\t' - <(cat id_mapping/compound_pcids.txt | sort -k1,1) | sort -k2,2gr -k1,1 | sort -k3,3 -u | cut -f1,3 | sort -u > id_mapping/compound_pcid_1to1.txt
 rm id_mapping/compound_pcid_options.txt id_mapping/compound_pcids.txt
-Do the same thing with Entrez IDs for gene perturbations
+#Do the same thing with Entrez IDs for gene perturbations
 for pert in shrna xpr oe; do
 python3 ../src/clean_column.py <(cat sample_${pert}.txt | cut -f2 | grep -v ' ' | sort | uniq -c | awk '{print $2 "\t" $2 "\t" $1}') 0 | sort -k1,1 | join -t$'\t' -1 1 -2 2 - <(cat ../corpora/entrez/human_aliases_tall_clean.txt | sort -k2,2) | cut -f2- | sort -k2,2gr -k3,3 | sort -k1,1 -u | sort -k2,2gr -k1,1 | sort -k3,3 -u  | awk '{print $3 "\t" $1}' | sort -u > id_mapping/${pert}_entrez_1to1.txt
 done

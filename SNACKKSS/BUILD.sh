@@ -217,6 +217,24 @@ done) > output_stats/${pert}_${sign}_ablation_test.txt
 done
 done
 
+#Ablation-esque LOO test using each predictor alone
+genepredfiles="../literature/PARMESAN/gene_loo_consensus.txt ../literature/PARMESAN/gene_loo_hypotheses.txt ../literature/PARMESAN/gene_loo_archs4_predictions.txt ../literature/PubTator3/gene_loo_consensus.txt ../literature/PubTator3/gene_loo_hypotheses.txt ../literature/PubTator3/gene_loo_archs4_predictions.txt ../correlations/human_archs4_loo_preds.txt ../correlations/mouse_archs4_loo_preds.txt ../ConnectivityMap/default/loo_prediction_accuracy_estimates/gene.txt ../SNACKKSS/default/loo_prediction_accuracy_estimates/gene.txt"
+drugpredfiles=$(echo $genepredfiles | sed 's/ /\n/g' | grep -vw correlations | sed 's/gene/drug/g' | paste -sd' ')
+for pert in gene drug; do
+predfiles=$genepredfiles
+if [ $(echo $pert | grep drug | wc -l) -gt 0 ]; then predfiles=$drugpredfiles; fi
+for sign in pos neg; do
+sgn='>'
+if [ $(echo $sign | grep neg | wc -l) -gt 0 ]; then sgn='<'; fi
+(if [ $(echo $pert | grep gene | wc -l) -gt 0 ]; then echo $'Mimimum accuracy\tPARMESAN consensus\tPARMESAN hypotheses\tPARMESAN ARCHS4-linked hypotheses\tPubTator3 consensuses\tPubTator3 hypotheses\tPubTator3 ARCHS4-linked hypotheses\tHuman ARCHS4 coexpression\tMouse ARCHS4 coexpression\tCMap ARCHS4-linked hypotheses\tSNACKKSS ARCHS4-linked hypotheses'
+else echo $'Mimimum accuracy\tPARMESAN consensus\tPARMESAN hypotheses\tPARMESAN ARCHS4-linked hypotheses\tPubTator3 consensuses\tPubTator3 hypotheses\tPubTator3 ARCHS4-linked hypotheses\tCMap ARCHS4-linked hypotheses\tSNACKKSS ARCHS4-linked hypotheses'
+fi
+for i in $(seq 0 999 | awk '{print $1 / 1000}'); do echo -n $i$'\t'; for preds in $predfiles; do cat $preds | sort -k3,3gr -k4,4gr | sort -k1,1 -k2,2 -u | awk '$4 '$sgn' 0' | sort -k3,3gr | awk 'BEGIN {FS = "\t"; cur = ""; p = 0; n = 0} {if(cur != "" && cur != $3){print cur "\t" p "\t" n "\t" p/(p+n+1)} cur = $3; if($4 * $5 > 0){p++} else{n++}} END {print cur "\t" p "\t" n "\t" p/(p+n+1); print "1\t0\t0\t1"}' | awk '$4 > '$i | sort -k2,2gr | head -1 | cut -f2; done | paste -sd$'\t'
+done) > output_stats/${pert}_${sign}_loo_test.txt
+done
+done
+
+
 #Ablation test with a focus on number of targets instead of number of relations
 for i in $(seq 0 999 | awk '{print $1 / 1000}'); do echo -n $i$'\t'; for excluded in nothing '../SNACKKSS/default/loo_prediction_accuracy_estimates/drug.txt'; do
 cat $(echo $drugpredfiles | sed 's/ /\n/g' | grep -vw $excluded | paste -sd' ') | sort -k3,3gr -k4,4gr | sort -k1,1 -k2,2 -u | awk '$4 < 0' | sort -k3,3gr | awk 'BEGIN {FS = "\t"; cur = ""; p = 0; n = 0} {print $2 "\t" $3 "\t" p/(p+n+1); if($4 * $5 > 0){p++} else{n++}}' | sort -k2,2g -k3,3gr | awk 'BEGIN {FS = "\t"; cur = ""} {if(cur < $3){cur = $3} if(cur > '$i'){print $1 "\t" cur}}' | cut -f1 | sort -u | wc -l

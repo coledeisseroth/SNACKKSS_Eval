@@ -47,24 +47,24 @@ bash ../../src/indirect_predictions.sh f1_matches/gene ../id_mapping/reactome_na
 
 #Map the gene/drug names to IDs
 for stage in f1_matches predictions; do
-mkdir id_$stage
-mkdir id_$stage/drug
+mkdir -p id_$stage
+mkdir -p id_$stage/drug
 for thresh in $(ls $stage/drug); do
-cat $stage/drug/$thresh | sort -k2,2 | join -t$'\t' -1 2 -2 2 <(cat ../id_mapping/shrna_entrez_1to1.txt ../id_mapping/xpr_entrez_1to1.txt | sort -u | sort -k2,2) - | cut -f2- | sort -k2,2 | join -t$'\t' -1 1 -2 2 <(cat ../id_mapping/compound_pcid_1to1.txt | sort -k1,1) - | cut -f2- | sort -u > id_$stage/drug/$thresh
+cat $stage/drug/$thresh | sort -k2,2 | join -t$'\t' -1 2 -2 2 <(cat ../id_mapping/shrna_entrez_1to1.txt ../id_mapping/xpr_entrez_1to1.txt | sort -u | sort -k2,2) - | cut -f2- | sort -k2,2 | join -t$'\t' -1 1 -2 2 <(cat ../id_mapping/compound_pcid_1to1.txt | sort -k1,1) - | cut -f2-4 | awk '{print $1 "_" $2 "\t" $3}' | sort -k1,1 | join -t$'\t' - <(cat ../../corpora/dgidb/mod_to_entrez.txt | cut -f-2 | sed 's/\t/_/g' | sort -u) | sed 's/_/\t/g' | sort -u > id_$stage/drug/$thresh
 done
-mkdir id_$stage/gene
+mkdir -p id_$stage/gene
 for thresh in $(ls $stage/gene); do
-cat $stage/gene/$thresh | sort -k2,2 | join -t$'\t' -1 2 -2 2 <(cat ../id_mapping/shrna_entrez_1to1.txt ../id_mapping/xpr_entrez_1to1.txt | sort -u | sort -k2,2) - | cut -f2- | sort -k2,2 | join -t$'\t' -1 2 -2 2 <(cat ../id_mapping/shrna_entrez_1to1.txt ../id_mapping/xpr_entrez_1to1.txt | sort -u | sort -k2,2) - | cut -f2- | sort -u > id_$stage/gene/$thresh
+cat $stage/gene/$thresh | sort -k2,2 | join -t$'\t' -1 2 -2 2 <(cat ../id_mapping/shrna_entrez_1to1.txt ../id_mapping/xpr_entrez_1to1.txt | sort -u | sort -k2,2) - | cut -f2- | sort -k2,2 | join -t$'\t' -1 2 -2 2 <(cat ../id_mapping/shrna_entrez_1to1.txt ../id_mapping/xpr_entrez_1to1.txt | sort -u | sort -k2,2) - | cut -f2- | awk '$3 != 0 {print $0 "\t" $3 / sqrt($3^2)}' | sort -t$'\t' -k4,4gr | sort -k1,1 -k2,2 -u | cut -f-3 | awk '{print $1 "_" $2 "\t" $3}' | sort -k1,1 | join -t$'\t' - <(cat ../../corpora/reactome/reactome_entrez.txt | cut -f-2 | sed 's/\t/_/g' | sort -u) | sed 's/_/\t/g' | sort -u > id_$stage/gene/$thresh
 done
 done
 
 #LOO cross-validation
 for stage in f1_matches predictions; do
-mkdir loo_$stage
-mkdir loo_$stage/drug
+mkdir -p loo_$stage
+mkdir -p loo_$stage/drug
 bash ../../src/loo.sh id_$stage/drug ../../corpora/dgidb/mod_to_entrez.txt '<' '-' > loo_$stage/drug/pos.txt &
 bash ../../src/loo.sh id_$stage/drug ../../corpora/dgidb/mod_to_entrez.txt '>' '-' > loo_$stage/drug/neg.txt &
-mkdir loo_$stage/gene
+mkdir -p loo_$stage/gene
 bash ../../src/loo.sh id_$stage/gene ../../corpora/reactome/reactome_entrez.txt '>' '+' > loo_$stage/gene/pos.txt &
 bash ../../src/loo.sh id_$stage/gene ../../corpora/reactome/reactome_entrez.txt '<' '+' > loo_$stage/gene/neg.txt &
 done
