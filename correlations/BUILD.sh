@@ -1,3 +1,4 @@
+#Translate the coexpression matrix from ARCHS4 into a set of relationship predictions, for humans and for mice.
 for target in $(cat ../corpora/reactome/reactome_entrez.txt | cut -f2 | sort -u | comm -12 - <(cat ../corpora/archs4/human_column_gene_entrez.txt | cut -f3 | sort -u)); do
 index=$(cat ../corpora/archs4/human_column_gene_entrez.txt | awk '$3 == '$target | cut -f1 | sort -gu | head -1)
 cat ../corpora/archs4/human_correlation_table.txt | cut -f1,$index | sort -k1,1 | join -t$'\t' - <(cat ../corpora/archs4/human_column_gene_entrez.txt | cut -f2- | sort -k1,1) | cut -f2- | sort -k2,2 | join -t$'\t' -1 2 -2 1 - <(cat ../corpora/reactome/reactome_entrez.txt | awk '$2 == "'$target'"' | cut -f1 | sort -u) | awk '{print $1 "\t'$target'\t" $2}'
@@ -10,7 +11,7 @@ index=$(cat ../corpora/archs4/mouse_column_gene_entrez.txt | awk '$3 == '$mouset
 cat ../corpora/archs4/mouse_correlation_table.txt | cut -f1,$index | sort -k1,1 | join -t$'\t' - <(cat ../corpora/archs4/mouse_column_gene_entrez.txt | cut -f2- | sort -k1,1) | cut -f2- | sort -k2,2 | join -t$'\t' -1 2 -2 2 <(cat ../corpora/diopt/human_mouse_1to1.txt | sort -k2,2) - | cut -f2- | sort -k1,1 | join -t$'\t' - <(cat ../corpora/reactome/reactome_entrez.txt | awk '$2 == "'$humantarg'"' | cut -f1 | sort -u) | awk '{print $1 "\t'$humantarg'\t" $2}'
 done > mouse_archs4_correlation_preds.txt
 
-
+#Run leave-one-out cross-validation to estimate accuracy prior to predicting.
 mcdb=../corpora/reactome/reactome_entrez.txt
 for species in human mouse; do
 for settings in '>_+_gr' '<_-_g'; do

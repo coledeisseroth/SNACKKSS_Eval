@@ -1,4 +1,5 @@
 #!/bin/bash
+#Link the consensuses from each literature-derived database to the coexpression matrix from ARCHS4
 mkdir PARMESAN PubTator3
 for db in PARMESAN PubTator3; do
 for pert in gene drug; do
@@ -13,6 +14,7 @@ done > $db/${pert}_archs4_predictions.txt
 done
 done
 
+#Run each literature-derived database through the indirect-hypothesis formula
 for db in PARMESAN PubTator3; do
 for pert in gene drug; do
 consensusdb='../corpora/PARMESAN/bulk_download/'${pert}'_consensus.txt'
